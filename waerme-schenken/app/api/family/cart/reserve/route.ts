@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
             where: { 
                 id, 
                 status: 'approved',
+                selectedByFamilyId: null, // already belongs to a family
                 OR: [
                     { reservedUntil: null },
                     { reservedUntil: { lt: new Date() } },

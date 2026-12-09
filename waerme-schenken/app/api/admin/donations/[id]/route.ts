@@ -3,6 +3,10 @@ import { db } from '@/lib/db';
 import { sendDonationApprovedEmail } from '@/lib/email';
 import { requireAdmin } from '@/lib/admin-auth';
 
+const TAKEN_STATUSES = ['selected', 'sent'];
+const TAKEN_MESSAGE =
+    'Diese Spende wurde bereits von einer Familie ausgewählt und kann nicht mehr freigegeben, zurückgezogen, abgelehnt oder gelöscht werden.';
+
 export async function PATCH(
     request: Request,
     { params }: { params: Promise<{ id: string }> }
@@ -18,6 +22,17 @@ export async function PATCH(
         // If status is provided, validate it
         if (status && status !== 'approved' && status !== 'rejected' && status !== 'waiting') {
             return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+        }
+
+        // A toy a family has selected (or that is already shipped) must never go
+        // back into the shop: that is how one toy reached two families.
+        // Its texts can still be corrected.
+        if (status) {
+            const current = await db.donation.findUnique({ where: { id }, select: { status: true } });
+            if (!current) return NextResponse.json({ error: 'Spende nicht gefunden.' }, { status: 404 });
+            if (TAKEN_STATUSES.includes(current.status)) {
+                return NextResponse.json({ error: TAKEN_MESSAGE }, { status: 409 });
+            }
         }
 
         const updateData: any = {};
@@ -61,6 +76,14 @@ export async function DELETE(
         const authError = await requireAdmin();
         if (authError) return authError;
         const { id } = await params;
+
+        // Deleting a selected or shipped toy would take it away from the family
+        // without telling them.
+        const current = await db.donation.findUnique({ where: { id }, select: { status: true } });
+        if (!current) return NextResponse.json({ error: 'Spende nicht gefunden.' }, { status: 404 });
+        if (TAKEN_STATUSES.includes(current.status)) {
+            return NextResponse.json({ error: TAKEN_MESSAGE }, { status: 409 });
+        }
 
         await db.donationImage.deleteMany({ where: { donationId: id } });
         await db.donation.delete({ where: { id } });

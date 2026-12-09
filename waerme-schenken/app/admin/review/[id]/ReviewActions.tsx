@@ -4,7 +4,9 @@ import { useState, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { BRAND } from '@/lib/constants';
 
-export default function ReviewActions({ params, currentStatus }: { params: Promise<{ id: string }>; currentStatus: string }) {
+type Taken = { status: string; family: string; selectedAt: string | null; sentAt: string | null };
+
+export default function ReviewActions({ params, currentStatus, taken }: { params: Promise<{ id: string }>; currentStatus: string; taken?: Taken | null }) {
     const { id } = use(params);
     const router = useRouter();
     const [loading, setLoading] = useState(false);
@@ -41,6 +43,25 @@ export default function ReviewActions({ params, currentStatus }: { params: Promi
             alert('Netzwerkfehler');
             setLoading(false);
         }
+    }
+
+    // Selected or shipped: no status or delete buttons (the server refuses them
+    // too), so a toy can never be offered to a second family.
+    if (taken) {
+        return (
+            <div className="rounded-[12px] p-5 text-center" style={{ backgroundColor: BRAND.beige }}>
+                <p className="font-bold">
+                    {taken.status === 'sent' ? 'Verschickt' : 'Ausgewählt'} von {taken.family}
+                </p>
+                <p className="text-sm opacity-70 mt-1">
+                    {taken.selectedAt && <>Ausgewählt am {taken.selectedAt}</>}
+                    {taken.sentAt && <> · Verschickt am {taken.sentAt}</>}
+                </p>
+                <p className="text-xs opacity-60 mt-3">
+                    Diese Spende gehört bereits einer Familie und kann nicht mehr freigegeben, abgelehnt oder gelöscht werden.
+                </p>
+            </div>
+        );
     }
 
     if (currentStatus === 'approved') {

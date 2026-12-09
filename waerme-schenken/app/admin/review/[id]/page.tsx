@@ -21,6 +21,18 @@ export default async function AdminReviewDetailPage({ params }: { params: Promis
 
     if (!donation) notFound();
 
+    const family = donation.selectedByFamilyId
+        ? await db.user.findUnique({ where: { id: donation.selectedByFamilyId }, select: { firstName: true, lastName: true } })
+        : null;
+    const taken = donation.status === 'selected' || donation.status === 'sent'
+        ? {
+            status: donation.status,
+            family: family ? `${family.firstName} ${family.lastName}`.trim() : 'einer Familie',
+            selectedAt: donation.selectedAt ? formatZurichDate(donation.selectedAt) : null,
+            sentAt: donation.sentAt ? formatZurichDate(donation.sentAt) : null,
+        }
+        : null;
+
     return (
         <>
             <AdminHeader />
@@ -123,7 +135,7 @@ export default async function AdminReviewDetailPage({ params }: { params: Promis
                         </div>
 
                         {/* Actions Component */}
-                        <ReviewActions params={params} currentStatus={donation.status} />
+                        <ReviewActions params={params} currentStatus={donation.status} taken={taken} />
 
                     </div>
                 </div>

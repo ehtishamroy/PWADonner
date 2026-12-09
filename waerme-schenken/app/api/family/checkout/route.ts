@@ -67,14 +67,16 @@ export async function POST(req: NextRequest) {
             // Acquire row locks — fail fast if any row is not approved.
             // Using parameterized IN clause via $queryRawUnsafe would be risky; use a loop of safe queries.
             for (const id of donationIds) {
-                const rows = await tx.$queryRaw<Array<{ id: string; status: string; reservedByFamilyId: string | null; reservedUntil: Date | null }>>`
-                    SELECT id, status, "reservedByFamilyId", "reservedUntil" FROM "Donation" WHERE id = ${id} FOR UPDATE
+                const rows = await tx.$queryRaw<Array<{ id: string; status: string; selectedByFamilyId: string | null; reservedByFamilyId: string | null; reservedUntil: Date | null }>>`
+                    SELECT id, status, "selectedByFamilyId", "reservedByFamilyId", "reservedUntil" FROM "Donation" WHERE id = ${id} FOR UPDATE
                 `;
                 if (rows.length === 0) {
                     throw new Error('NOT_FOUND');
                 }
                 const row = rows[0];
-                if (row.status !== 'approved') {
+                // Never hand a toy to a second family, even if its status was
+                // wrongly set back to approved.
+                if (row.status !== 'approved' || row.selectedByFamilyId) {
                     throw new Error('CONFLICT');
                 }
                 if (row.reservedByFamilyId && row.reservedByFamilyId !== family.id && row.reservedUntil && row.reservedUntil > new Date()) {
@@ -84,7 +86,7 @@ export async function POST(req: NextRequest) {
 
             // All locks acquired and rows verified — update them.
             const updated = await tx.donation.updateMany({
-                where: { id: { in: donationIds }, status: 'approved' },
+                where: { id: { in: donationIds }, status: 'approved', selectedByFamilyId: null },
                 data: {
                     status: 'selected',
                     selectedByFamilyId: family.id,
